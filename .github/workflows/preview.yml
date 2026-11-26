@@ -57,11 +57,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out this repo (preview tooling)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: tooling
       - name: Check out web/redesign (public, read only, without assets/social)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.SOURCE_REPO }}
           ref: ${{ needs.check.outputs.sha }}
@@ -76,7 +76,7 @@ jobs:
         run: |
           pip install --quiet pyyaml
           python3 tooling/scripts/overlay.py src "${PREVIEW_BASEURL}"
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - name: Build with the same builder as production
         uses: actions/jekyll-build-pages@v1
         with:
@@ -87,7 +87,7 @@ jobs:
           sudo chown -R "$(id -u)" _site
           printf '%s %s\n' "${{ needs.check.outputs.sha }}" "$(TZ=America/New_York date +%F)" > _site/preview-build.txt
           python3 tooling/scripts/postbuild.py _site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ./_site
 
@@ -99,5 +99,5 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 # Intentionally no IndexNow step and no sitemap: the preview must never be submitted to search engines.

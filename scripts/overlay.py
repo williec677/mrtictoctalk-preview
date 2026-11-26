@@ -35,6 +35,8 @@ n = 0
 for p in glob.glob(os.path.join(src, "_posts", "*.md")):
     t = open(p, encoding="utf-8").read()
     t2, k = re.subn(r"\]\(/(?!/)", "]({{ site.baseurl }}/", t)
+    t2, k2 = re.subn(r'((?:href|src)=")/(?!/)', r"\1{{ site.baseurl }}/", t2)
+    k += k2
     if k:
         n += k
         open(p, "w", encoding="utf-8").write(t2)
