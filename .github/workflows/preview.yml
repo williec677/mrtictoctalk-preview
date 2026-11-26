@@ -1,0 +1,103 @@
+# Builds a NOINDEX preview of the web/redesign branch of williec677/williec677.github.io
+# and publishes it to this repo's GitHub Pages site, which is served at
+# https://mrtictoctalk.com/mrtictoctalk-preview/ (project sites inherit the user site's custom domain).
+# Nothing here can push to, deploy, or change the production repo. No secrets are used:
+# the source repo is public and is only read.
+name: Build preview from web/redesign
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if web/redesign has not changed"
+        type: boolean
+        default: true
+  schedule:
+    - cron: "17,47 * * * *"   # about every 30 minutes; skips the build when nothing changed
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: preview-pages
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: williec677/williec677.github.io
+  SOURCE_REF: web/redesign
+  PREVIEW_BASEURL: /mrtictoctalk-preview
+  PREVIEW_HOST: https://mrtictoctalk.com
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.s.outputs.build }}
+      sha: ${{ steps.s.outputs.sha }}
+    steps:
+      - id: s
+        run: |
+          sha=$(git ls-remote "https://github.com/${SOURCE_REPO}.git" "refs/heads/${SOURCE_REF}" | cut -f1)
+          if [ -z "$sha" ]; then echo "Source branch not found"; exit 1; fi
+          today=$(TZ=America/New_York date +%F)
+          live=$(curl -fsSL "${PREVIEW_HOST}${PREVIEW_BASEURL}/preview-build.txt?ts=$(date +%s)" 2>/dev/null | head -1 || true)
+          echo "source sha: $sha / today ET: $today / live: $live"
+          build=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then build=true; fi
+          # Rebuild when the branch moved, or once per ET day so dated posts appear like on production.
+          if [ "$live" != "$sha $today" ]; then build=true; fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this repo (preview tooling)
+        uses: actions/checkout@v4
+        with:
+          path: tooling
+      - name: Check out web/redesign (public, read only, without assets/social)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ needs.check.outputs.sha }}
+          path: src
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/assets/social/
+      - name: Apply preview only overlay (build copy only)
+        run: |
+          pip install --quiet pyyaml
+          python3 tooling/scripts/overlay.py src "${PREVIEW_BASEURL}"
+      - uses: actions/configure-pages@v5
+      - name: Build with the same builder as production
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./src
+          destination: ./_site
+      - name: Enforce noindex, no sitemap, size budget
+        run: |
+          sudo chown -R "$(id -u)" _site
+          printf '%s %s\n' "${{ needs.check.outputs.sha }}" "$(TZ=America/New_York date +%F)" > _site/preview-build.txt
+          python3 tooling/scripts/postbuild.py _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+# Intentionally no IndexNow step and no sitemap: the preview must never be submitted to search engines.
