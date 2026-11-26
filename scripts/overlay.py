@@ -37,6 +37,8 @@ for p in glob.glob(os.path.join(src, "_posts", "*.md")):
     t2, k = re.subn(r"\]\(/(?!/)", "]({{ site.baseurl }}/", t)
     t2, k2 = re.subn(r'((?:href|src)=")/(?!/)', r"\1{{ site.baseurl }}/", t2)
     k += k2
+    t2, k3 = re.subn(r'(\]\(|href=")(\{%-?\s*post_url)', r"\1{{ site.baseurl }}\2", t2)   # Jekyll 3 post_url omits baseurl
+    k += k3
     if k:
         n += k
         open(p, "w", encoding="utf-8").write(t2)
